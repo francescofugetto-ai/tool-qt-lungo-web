@@ -446,12 +446,20 @@ html.js.motore-ko #nomotore{display:block}
        post-partum I C.
      Schede tecniche (dal prontuario del capitolo): nadololo 4.2
        intervallo per ClCr (mL/min/1,73 m2) >50 24 h, 31-50 24-36 h, 10-30
-       24-48 h, <10 40-60 h; 4.4 evitarlo nelle forme gravi. Propranololo 4.3
-       insufficienza renale controindicata senza grado. Mexiletina
-       cloridrato (MHRA): ClCr <30 non usare. */
+       24-48 h, <10 40-60 h; 4.4 evitarlo nelle forme gravi; 4.9 l'emodialisi
+       lo rimuove nel sovradosaggio. Propranololo 4.3 insufficienza renale
+       controindicata senza grado; 4.2 e 4.4 cautela nella dose iniziale.
+       Mexiletina cloridrato (MHRA): ClCr <30 non usare.
+     Regole del medico (23-24/10 e 01/11/2026) e scelte dell'11/11/2026, con
+       le schede rilette lo stesso giorno: «forme gravi» = ClCr <30, e sotto 30
+       la tabella del nadololo e la 4.4 non si accordano: nessuna dose, decide
+       lo specialista; «insufficienza renale» senza grado = ClCr <60, e sotto
+       60 la 4.3 del propranololo e la cautela della 4.2-4.4 non si accordano:
+       nessuna dose, decide lo specialista; in dialisi nessuna dose dei due;
+       la carta e' «con riserva»; senza clearance la dose e' «—». */
   var PUNTI = { qtc480:3.5, qtc460:2, qtc450m:1, rec480:1, tdp:2, alt:1, notch:1, fc:0.5, sincStress:2, sincNo:1, famLqts:1, famMci:0.5, mut:3.5 };
   var SOGLIE = { qtc480:480, qtc460:460, qtc450:450, rec480:480, dx:3, qtcMin:300, qtcMax:700, adulto:18,
-                 nad50:50, nad30:30, nad10:10, mex30:30, bmiAgg:30, umol:88.4, mexTest:40 };
+                 nad50:50, nad31:31, nad30:30, nad10:10, mex30:30, grave:30, irc:60, bmiAgg:30, umol:88.4, mexTest:40 };
   var DOSI = { nad:"40–120 mg/die", nadInizio:"40 mg una volta al giorno", prop:"80–320 mg/die", propInizio:"80 mg una volta al giorno, preferibilmente a rilascio prolungato",
                mex:"600–1200 mg/die", mexCarico:"400 mg, poi 600 mg nelle prime 24 h" };
 
@@ -464,12 +472,24 @@ html.js.motore-ko #nomotore{display:block}
   /* ═══ FUNZIONI DI SCRITTURA (pure) ════════════════════════════════════ */
   function r1(x) { return Math.round(x * 10) / 10; }
   function nf(x, d) { if (d === 0) x = Math.round(x); else x = r1(x); return String(x).replace(".", ","); }
+  // Una clearance che l'arrotondamento porterebbe proprio su una soglia senza
+  // esserlo si scrive con i decimali che servono: «29,96», non «30» accanto a
+  // «sotto 30» (come Tool TV).
+  function nfCl(x, intero) {
+    var S = [SOGLIE.grave, SOGLIE.nad31, SOGLIE.nad50, SOGLIE.irc], a = r1(x), i, d, q;
+    if (intero) a = Math.round(x);
+    for (i = 0; i < S.length; i++) if (a === S[i] && x !== a) {
+      if (intero && r1(x) !== a) return nf(x);
+      for (d = 2; d < 8; d++) { q = Math.pow(10, d); if (Math.round(x * q) / q !== a) return String(Math.round(x * q) / q).replace(".", ","); }
+    }
+    return nf(x, intero ? 0 : undefined);
+  }
   function pgs(p) { return ' <span class="pg">' + p + "</span>"; }
   function corPill(c, l) { var k = { "I":"c1", "IIa":"c2a", "IIb":"c2b", "III":"c3" }[c]; return '<span class="cor ' + k + '">' + c + "</span>" + (l ? ' <span class="cor ' + k + '" style="opacity:.85">' + l + "</span>" : ""); }
   function st(nome, sez) { return ' <span class="pg">scheda tecnica di ' + nome + (sez ? ", " + sez : "") + "</span>"; }
   function dv() { return ' <span class="dv">DA VERIFICARE</span>'; }
   // Nadololo in dialisi: la stessa frase, con la stessa fonte, del Tool Extrasistoli.
-  var NAD_DIALISI = "In dialisi il nadololo è <b>con riserva</b>: la scheda tecnica dà l'intervallo fra le dosi solo per fasce di clearance e per la dialisi non ne dà uno, dice soltanto che l'emodialisi lo rimuove; nessuna fascia proposta" + st("nadololo", "4.2, 4.9") + dv() + ".";
+  var NAD_DIALISI = "In dialisi la scheda tecnica non dà un intervallo: la tabella va per fasce di clearance (4.2), la 4.4 lo vuole evitato nelle forme gravi, e solo nel sovradosaggio dice che l'emodialisi lo rimuove, con una clearance del nadololo di 40–100 ml/min (4.9)" + st("nadololo", "4.2, 4.4, 4.9") + ". <b>Nessuna dose: decide lo specialista.</b>";
 
   /* ═══ FUNZIONI DI CALCOLO (pure) ══════════════════════════════════════ */
   function inScala(x) { return x !== null && x >= SOGLIE.qtcMin && x <= SOGLIE.qtcMax; }
@@ -674,20 +694,27 @@ html.js.motore-ko #nomotore{display:block}
     return o;
   }
   // Nadololo, scheda tecnica 4.2: fasce intere in mL/min/1,73 m2 (>50, 31-50,
-  // 10-30, <10). Fra 30 e 31 la fascia 31-50, la piu' vicina per difetto di
-  // scrittura; a 30 esatti la 10-30, come la scrive la scheda.
+  // 10-30, <10). Fra 30 e 31 la scheda non ha una fascia: dall'11/11/2026
+  // (scelta del medico) la 10-30, la piu' prudente, come il Tool Farmaci TSV;
+  // prima era la 31-50. Sotto 30 le «forme gravi» della 4.4 (ClCr <30, lettura
+  // nostra): nessuna dose («no»).
   function nadFascia(cl) {
     if (cl === null) return null;
     if (cl > SOGLIE.nad50) return "24";
-    if (cl > SOGLIE.nad30) return "24–36";
-    if (cl >= SOGLIE.nad10) return "24–48";
-    return "40–60";
+    if (cl >= SOGLIE.nad31) return "24–36";
+    if (cl >= SOGLIE.grave) return "24–48";
+    return "no";
   }
   function mexEsclusa(cl) { return cl !== null && cl < SOGLIE.mex30; }
   function incroci(cl, agg) {
     var o = [];
     if (cl === null || agg === null) return o;
-    if (nadFascia(cl) !== nadFascia(agg)) o.push({ f:"nadololo", s:(Math.max(cl, agg) > SOGLIE.nad50 && Math.min(cl, agg) <= SOGLIE.nad50 ? "50" : (Math.max(cl, agg) > SOGLIE.nad30 && Math.min(cl, agg) <= SOGLIE.nad30 ? "30" : "10")) });
+    var lo = Math.min(cl, agg), hi = Math.max(cl, agg), t = [];
+    if (hi > SOGLIE.nad50 && lo <= SOGLIE.nad50) t.push("50");
+    if (hi >= SOGLIE.nad31 && lo < SOGLIE.nad31) t.push("31");
+    if (hi >= SOGLIE.grave && lo < SOGLIE.grave) t.push("30");
+    if (nadFascia(cl) !== nadFascia(agg)) o.push({ f:"nadololo", s:t.length > 1 ? t.slice(0, -1).join(", ") + " e " + t[t.length - 1] : t[0] });
+    if ((cl < SOGLIE.irc) !== (agg < SOGLIE.irc)) o.push({ f:"propranololo", s:"60" });
     if (mexEsclusa(cl) !== mexEsclusa(agg)) o.push({ f:"mexiletina", s:"30" });
     return o;
   }
@@ -703,28 +730,44 @@ html.js.motore-ko #nomotore{display:block}
     f.mex.stato = perc.mex ? "ok" : "np"; f.mex.cor = perc.mex ? { c:"I", l:"C" } : null;
     if (!perc.mex) f.mex.perche = "solo nell'LQT3 con QT allungato" + pgs(R41a);
     var adulto = s.eta !== null && s.eta >= SOGLIE.adulto, x = incroci(cl.clcr, cl.agg), i;
-    function avvisoAgg(chi) { for (i = 0; i < x.length; i++) if (x[i].f === chi) return "<b>Peso aggiustato</b>: clearance " + nf(cl.agg) + " mL/min, dall'altra parte della soglia di " + x[i].s + ". Decide il peso reale (decisione del medico, 03/10/2026); la scelta resta clinica."; return ""; }
+    function avvisoAgg(chi) {
+      var fa = nadFascia(cl.agg), cosa = chi === "nadololo" ? (fa === "no" ? "nessuna dose" : "una dose ogni " + fa + " h") : (chi === "propranololo" ? (cl.agg < SOGLIE.irc ? "nessuna dose" : "la dose ci sarebbe") : (mexEsclusa(cl.agg) ? "sarebbe esclusa" : "sarebbe ammessa"));
+      for (i = 0; i < x.length; i++) if (x[i].f === chi) return "<b>Peso aggiustato</b>: clearance " + nfCl(cl.agg) + " mL/min, dall'altra parte della soglia di " + x[i].s + ": " + cosa + ". Decide il peso reale (decisione del medico, 03/10/2026); la scelta resta clinica.";
+      return "";
+    }
     if (s.eta === null || !adulto) {
       var pq = s.eta === null ? "serve l'età (passo 6): le dosi sono dell'adulto" : "sotto i 18 anni le dosi dell'adulto della Tab. 8 non valgono e Cockcroft-Gault non vale: lo strumento non dà né le dosi né il rene";
       for (k in f) if (f.hasOwnProperty(k) && f[k].stato === "ok") f[k].senzaDose = pq;
       return f;
     }
     var ci = "<b>Controindicazioni del betabloccante</b>: disfunzione grave del nodo del seno, disturbi gravi della conduzione AV, scompenso non compensato, vasospasmo coronarico, asma grave, sindrome di Brugada" + pgs(T8a) + ".";
-    // nadololo
-    f.nad.righe.push("<b>Dose</b>: <b>" + DOSI.nad + "</b>" + pgs(T8a) + "; di solito si parte da <b>" + DOSI.nadInizio + "</b>" + pgs(EH26) + ". Emivita 20–24 h" + pgs(T8a) + ".");
-    if (s.dialisi) { f.nad.stato = "ris"; f.nad.righe.push("<b>Rene</b>. " + NAD_DIALISI); }
-    else if (cl.clcr === null) f.nad.righe.push("<b>Rene</b>: — serve la clearance (" + cl.manca.join(", ") + "): l'intervallo fra le dosi si allunga sotto 50 mL/min" + st("nadololo", "4.2") + ".");
+    // nadololo (scelte del medico dell'11/11/2026: sotto 30 e in dialisi nessuna dose, «con riserva»)
+    var nadDose = "<b>Dose</b>: <b>" + DOSI.nad + "</b>" + pgs(T8a) + "; di solito si parte da <b>" + DOSI.nadInizio + "</b>" + pgs(EH26) + ". Emivita 20–24 h" + pgs(T8a) + ".";
+    if (s.dialisi) { f.nad.stato = "ris"; f.nad.righe.push("<b>Dose</b>: — <b>nessuna dose</b>: in dialisi (il rene, qui sotto)."); f.nad.righe.push("<b>Rene</b>. " + NAD_DIALISI); }
+    else if (cl.clcr === null) f.nad.righe.push("<b>Dose</b>: — serve la clearance (" + cl.manca.join(", ") + "): sotto 30 mL/min nessuna dose, e sotto 50 l'intervallo fra le dosi si allunga" + st("nadololo", "4.2, 4.4") + ".");
     else {
       var fa = nadFascia(cl.clcr);
-      f.nad.righe.push("<b>Rene</b>: ClCr " + nf(cl.clcr) + " mL/min → " + (fa === "24" ? "<b>una dose ogni 24 h</b>, nessun aggiustamento (&gt;50)" : "<b>una dose ogni " + fa + " h</b> (" + (fa === "24–36" ? "31–50" : (fa === "24–48" ? "10–30" : "&lt;10")) + ")") + st("nadololo", "4.2") + ". La scheda scrive la clearance in mL/min/1,73 m²; lo strumento usa la Cockcroft-Gault in mL/min. " + (fa === "24" ? "" : "Va evitato nelle forme gravi, senza una soglia" + st("nadololo", "4.4") + dv() + " quale clearance sia «grave»."));
+      if (fa === "no") {
+        f.nad.stato = "ris";
+        f.nad.righe.push("<b>Dose</b>: — <b>nessuna dose</b>: ClCr " + nfCl(cl.clcr) + " mL/min, sotto 30 (il rene, qui sotto).");
+        f.nad.righe.push("<b>Rene</b>: ClCr " + nfCl(cl.clcr) + " mL/min (&lt;30): la tabella darebbe " + (cl.clcr >= SOGLIE.nad10 ? "un intervallo di 24–48 h (10–30)" : "un intervallo di 40–60 h (&lt;10)") + ", ma la 4.4 dice «evitandone l'impiego nelle forme gravi», senza numero: grave = ClCr &lt;30, lettura nostra, e le due frasi non si accordano" + st("nadololo", "4.2, 4.4") + ". <b>Nessuna dose: decide lo specialista.</b>");
+      } else {
+        f.nad.righe.push(nadDose);
+        f.nad.righe.push("<b>Rene</b>: ClCr " + nfCl(cl.clcr) + " mL/min → " + (fa === "24" ? "<b>una dose ogni 24 h</b>, nessun aggiustamento (&gt;50)" : "<b>una dose ogni " + fa + " h</b> (" + (fa === "24–36" ? "31–50" : "10–30" + (cl.clcr > SOGLIE.nad30 ? "; fra 30 e 31 la scheda non ha una fascia: qui la 10–30, la più prudente" : "")) + ")") + st("nadololo", "4.2") + ". La scheda scrive la clearance in mL/min/1,73 m²; lo strumento usa la Cockcroft-Gault in mL/min. " + (fa === "24" ? "" : "Va evitato nelle forme gravi" + st("nadololo", "4.4") + ", lette ClCr &lt;30 (lettura nostra): sotto 30 nessuna dose."));
+      }
       if (avvisoAgg("nadololo")) f.nad.righe.push(avvisoAgg("nadololo"));
     }
     f.nad.righe.push(ci);
     f.nad.righe.push("In scheda tecnica l'indicazione è solo per le extrasistoli ventricolari, non per il QT lungo; è l'unico nadololo in Italia ed è <b>in carenza</b> dal 23/06/2026 al 30/04/2027 presunta, con importazione autorizzata per le strutture" + st("nadololo 80 mg") + ".");
-    // propranololo
-    f.prop.righe.push("<b>Dose</b>: <b>" + DOSI.prop + "</b>" + pgs(T8a) + "; di solito si parte da <b>" + DOSI.propInizio + "</b>" + pgs(EH26) + ". In Italia il rilascio prolungato non c'è (solo le compresse da 40 mg): la scheda dà 10–40 mg tre o quattro volte al giorno" + st("propranololo") + ".");
-    f.prop.righe.push("<b>Rene</b>: " + (cl.clcr !== null ? "ClCr " + nf(cl.clcr) + " mL/min. " : (s.dialisi ? "in dialisi. " : "— clearance non calcolata (" + cl.manca.join(", ") + "). ")) + "La scheda tecnica mette l'«insufficienza renale» fra le controindicazioni, senza grado, e chiede cautela nella dose iniziale" + st("propranololo", "4.2, 4.3, 4.4") + dv() + " da quale grado valga la controindicazione.");
-    if (s.dialisi) f.prop.stato = "ris";
+    // propranololo (scelte del medico dell'11/11/2026: sotto 60 e in dialisi nessuna dose, «con riserva»)
+    var propNo = s.dialisi || (cl.clcr !== null && cl.clcr < SOGLIE.irc);
+    var propDue = "La scheda tecnica mette l'«insufficienza renale» fra le controindicazioni (4.3), senza grado: ClCr &lt;60, lettura nostra; la 4.2 e la 4.4 chiedono soltanto attenzione nella dose iniziale: le due frasi non si accordano" + st("propranololo", "4.2, 4.3, 4.4") + ".";
+    if (propNo) { f.prop.stato = "ris"; f.prop.righe.push("<b>Dose</b>: — <b>nessuna dose</b>: " + (s.dialisi ? "in dialisi" : "ClCr " + nfCl(cl.clcr) + " mL/min, sotto 60") + " (il rene, qui sotto)."); }
+    else if (cl.clcr === null) f.prop.righe.push("<b>Dose</b>: — serve la clearance (" + cl.manca.join(", ") + "): sotto 60 mL/min nessuna dose" + st("propranololo", "4.3") + ".");
+    else f.prop.righe.push("<b>Dose</b>: <b>" + DOSI.prop + "</b>" + pgs(T8a) + "; di solito si parte da <b>" + DOSI.propInizio + "</b>" + pgs(EH26) + ". In Italia il rilascio prolungato non c'è (solo le compresse da 40 mg): la scheda dà 10–40 mg tre o quattro volte al giorno" + st("propranololo") + ".");
+    f.prop.righe.push("<b>Rene</b>: " + (s.dialisi ? "in dialisi. " : (cl.clcr !== null ? "ClCr " + nfCl(cl.clcr) + " mL/min" + (propNo ? " (&lt;60). " : "") : "— clearance non calcolata (" + cl.manca.join(", ") + "). ")) +
+      (!s.dialisi && cl.clcr !== null && !propNo ? ": da 60 in su nessuna delle due frasi si applica" + st("propranololo", "4.2–4.4") + ". Sotto 60 nessuna dose: la 4.3 mette l'«insufficienza renale» fra le controindicazioni, senza grado (ClCr &lt;60, lettura nostra), e la 4.2 e la 4.4 chiedono soltanto attenzione nella dose iniziale." : propDue + (propNo ? " <b>Nessuna dose: decide lo specialista.</b>" : "")));
+    if (avvisoAgg("propranololo")) f.prop.righe.push(avvisoAgg("propranololo"));
     f.prop.righe.push(ci);
     f.prop.righe.push("Nessuna scheda tecnica nomina il QT lungo" + st("propranololo") + ".");
     // mexiletina
@@ -732,8 +775,8 @@ html.js.motore-ko #nomotore{display:block}
       f.mex.righe.push("<b>Dose</b>: <b>" + DOSI.mex + "</b>; carico <b>" + DOSI.mexCarico + "</b>" + pgs(T8b) + ". La fonte non dice a quale sale si riferisca. Il <b>test orale</b> prima della terapia cronica deve accorciare il QTc di 40 ms" + pgs(P76) + "; la dose del test" + dv() + ": nessuna fonte del capitolo la dà.");
       if (s.dialisi) { f.mex.stato = "no"; f.mex.righe.push("<b>Rene</b>: in dialisi — la scheda britannica non la usa con ClCr &lt;30 (nessuna esperienza)" + st("mexiletina cloridrato, MHRA") + "; lo strumento tratta la dialisi come ClCr &lt;30."); }
       else if (cl.clcr === null) f.mex.righe.push("<b>Rene</b>: — serve la clearance (" + cl.manca.join(", ") + "): sotto 30 mL/min non si usa" + st("mexiletina cloridrato, MHRA") + ".");
-      else if (mexEsclusa(cl.clcr)) { f.mex.stato = "no"; f.mex.righe.push("<b>Rene</b>: ClCr " + nf(cl.clcr) + " mL/min (&lt;30): <b>non usare</b>, nessuna esperienza" + st("mexiletina cloridrato, MHRA") + "; la scheda europea, per la miotonia, la dice «non raccomandata» nell'insufficienza grave, senza soglia" + st("mexiletina, EMA") + "."); }
-      else f.mex.righe.push("<b>Rene</b>: ClCr " + nf(cl.clcr) + " mL/min (≥30): nessun aggiustamento nell'insufficienza lieve-moderata" + st("mexiletina cloridrato, MHRA") + "; la scheda europea, per la miotonia, la dice «non raccomandata» nell'insufficienza grave, senza soglia" + st("mexiletina, EMA") + ".");
+      else if (mexEsclusa(cl.clcr)) { f.mex.stato = "no"; f.mex.righe.push("<b>Rene</b>: ClCr " + nfCl(cl.clcr) + " mL/min (&lt;30): <b>non usare</b>, nessuna esperienza" + st("mexiletina cloridrato, MHRA") + "; la scheda europea, per la miotonia, la dice «non raccomandata» nell'insufficienza grave, senza soglia" + st("mexiletina, EMA") + "."); }
+      else f.mex.righe.push("<b>Rene</b>: ClCr " + nfCl(cl.clcr) + " mL/min (≥30): nessun aggiustamento nell'insufficienza lieve-moderata" + st("mexiletina cloridrato, MHRA") + "; la scheda europea, per la miotonia, la dice «non raccomandata» nell'insufficienza grave, senza soglia" + st("mexiletina, EMA") + ".");
       if (avvisoAgg("mexiletina")) f.mex.righe.push(avvisoAgg("mexiletina"));
       f.mex.righe.push("<b>Controindicazioni</b>: disfunzione del nodo del seno, disturbi gravi della conduzione AV, scompenso grave" + pgs(T8b) + ".");
       f.mex.righe.push("<b>In Italia non c'è una mexiletina antiaritmica</b>: c'è solo un prodotto per la miotonia, in capsule dichiarate in mg di base, che controindica la tachiaritmia ventricolare" + st("mexiletina, EMA") + "; l'indicazione antiaritmica c'è nel Regno Unito, in capsule in mg di cloridrato (100 mg = 83,10 mg di base)" + st("mexiletina cloridrato, MHRA") + ".");
@@ -841,12 +884,12 @@ html.js.motore-ko #nomotore{display:block}
     /* rene */
     var cl = clearance({ eta:s.eta, sesso:s.sesso, peso:s.peso, alt:s.altCm, creat:s.creat, ucr:s.ucr }), hr = "", inc = incroci(cl.clcr, cl.agg);
     if (cl.clcr !== null) {
-      hr += '<div class="esito"><span class="big">Clearance ' + nf(cl.clcr) + " mL/min</span>" + chip(cl.clcr < 30 ? "k4" : (cl.clcr <= 50 ? "k3" : "k1"), "Cockcroft-Gault, peso reale " + nf(s.peso) + " kg") + "</div>";
+      hr += '<div class="esito"><span class="big">Clearance ' + nfCl(cl.clcr) + " mL/min</span>" + chip(cl.clcr < 30 ? "k4" : (cl.clcr < 60 ? "k3" : "k1"), "Cockcroft-Gault, peso reale " + nf(s.peso) + " kg") + "</div>";
       hr += '<div class="muted" style="font-size:12.5px;margin-bottom:4px">Creatinina ' + cl.mg.toFixed(2).replace(".", ",") + " mg/dL = " + nf(cl.umol, 0) + " µmol/L (1 mg/dL = 88,4 µmol/L)" + (cl.bmi !== null ? " · BMI " + nf(cl.bmi) : "") + "</div>";
-      if (cl.agg !== null) hr += '<div class="esito">' + chip("kx", "peso aggiustato " + nf(cl.pesoAgg, 0) + " kg: clearance " + nf(cl.agg)) + '<span class="muted">accanto, non decide (ideale di Devine ' + nf(cl.ibw, 0) + " kg + 0,4 × l'eccesso)</span></div>";
+      if (cl.agg !== null) hr += '<div class="esito">' + chip("kx", "peso aggiustato " + nf(cl.pesoAgg, 0) + " kg: clearance " + nfCl(cl.agg)) + '<span class="muted">accanto, non decide (ideale di Devine ' + nf(cl.ibw, 0) + " kg + 0,4 × l'eccesso)</span></div>";
       if (inc.length) { var tx = []; for (i = 0; i < inc.length; i++) tx.push(inc[i].f + " (soglia " + inc[i].s + ")"); hr += nota("", "<b>Ai lati di una soglia</b>: peso reale e peso aggiustato cadono ai lati opposti per " + tx.join("; ") + ". Decide il peso reale (decisione del medico, 03/10/2026); la scelta resta clinica."); }
     } else hr += '<div class="esito">' + chip("kx", "clearance —") + '<span class="muted">' + (cl.bambino ? "sotto i 18 anni Cockcroft-Gault non vale: lo strumento non stima il rene" : "mancano: " + cl.manca.join(", ")) + "</span></div>";
-    if (s.dialisi) hr += '<div class="esito">' + chip("k4", "dialisi") + '<span class="muted">nadololo e propranololo con riserva, mexiletina esclusa</span></div>';
+    if (s.dialisi) hr += '<div class="esito">' + chip("k4", "dialisi") + '<span class="muted">nadololo e propranololo senza dose, decide lo specialista; mexiletina esclusa</span></div>';
     el("outRene").innerHTML = hr;
 
     var fm = farmaci(s, cl, perc), ord = ["nad", "prop", "mex"];
@@ -860,6 +903,7 @@ html.js.motore-ko #nomotore{display:block}
     lim.push("Il <b>calcolatore 1-2-3 LQTS</b> qui non si calcola: lo legge il <b>Tool 1-2-3 LQTS</b>, dalla Tab. 2 del paper che lo fonda (Mazzanti 2018, PMID 29650123) — rischio a 5 anni per fasce di 10 ms di QTc e per genotipo; il paper e il suo supplementare non pubblicano la formula. La ESC non dice da quale rischio sia «alto»" + pgs(R41b) + ".");
     if (s.mut === "pat" && s.gene === "altro") lim.push("Gene diverso da KCNQ1, KCNH2, SCN5A: la causalità di diversi geni minori è stata messa in dubbio" + pgs(P74) + "; il calcolatore e la mexiletina non lo riguardano.");
     lim.push("Dosi dell'adulto, fisse e non per peso: sotto i 18 anni lo strumento non le dà. Clearance di Cockcroft-Gault sul peso reale, che decide; con BMI ≥30 accanto quella sul peso aggiustato (ideale di Devine + 0,4 × l'eccesso), con un avviso se le due cadono ai lati di una soglia del farmaco (decisione del medico, 03/10/2026). Le schede tecniche non dicono su quale peso.");
+    lim.push("Rene senza numero nella scheda tecnica: le «forme gravi» del nadololo lette ClCr &lt;30, l'«insufficienza renale» del propranololo letta ClCr &lt;60. Dove due frasi della scheda non si accordano (nadololo sotto 30, propranololo sotto 60) lo strumento non dà la dose: decide lo specialista. Senza la clearance la dose dei due è «—». Letture nostre, come nel prontuario del capitolo.");
     if (cl.clcr !== null && s.altCm === null) lim.push("Altezza non indicata: il BMI non si calcola e manca il confronto col peso aggiustato; nell'obeso la clearance sul peso reale la sovrastima.");
     lim.push("Fuori dallo strumento: la torsione di punta da QT lungo acquisito e la tempesta (sezione 4 del distillato); Andersen-Tawil e Timothy (sezione 17.5); il tipo di ICD e la sua programmazione; il QT lungo nel bambino.");
     el("limiti").innerHTML = "<li>" + lim.join("</li><li>") + "</li>";
@@ -867,7 +911,7 @@ html.js.motore-ko #nomotore{display:block}
     function bar(id, kk, x) { var b = el(id); b.className = "cat " + kk; b.innerHTML = x; }
     bar("barPunti", p.completo ? (p.tot > SOGLIE.dx ? "k4" : "k1") : "kx", p.completo ? nf(p.tot) + (p.lett !== p.tot ? " (alla lettera " + nf(p.lett) + ")" : "") : "—");
     bar("barDx", DXT[dx.esito][0], { si:"fatta", considerare:"da considerare", letture:"due letture", manca:"—", no:"non fatta" }[dx.esito]);
-    bar("barRene", s.dialisi ? "k4" : (cl.clcr !== null ? (cl.clcr < 30 ? "k4" : (cl.clcr <= 50 ? "k3" : "k1")) : "kx"), s.dialisi ? "dialisi" : (cl.clcr !== null ? "ClCr " + nf(cl.clcr, 0) : "—"));
+    bar("barRene", s.dialisi ? "k4" : (cl.clcr !== null ? (cl.clcr < 30 ? "k4" : (cl.clcr < 60 ? "k3" : "k1")) : "kx"), s.dialisi ? "dialisi" : (cl.clcr !== null ? "ClCr " + nfCl(cl.clcr, true) : "—"));
   }
 
   document.addEventListener("input", disegna);
@@ -883,7 +927,7 @@ html.js.motore-ko #nomotore{display:block}
     window.scrollTo(0, 0);
   });
 
-  window.QT_MOTORE = { punteggio:punteggio, diagnosi:diagnosi, percorso:percorso, clearance:clearance, nadFascia:nadFascia, mexEsclusa:mexEsclusa, incroci:incroci };
+  window.QT_MOTORE = { punteggio:punteggio, diagnosi:diagnosi, percorso:percorso, clearance:clearance, nadFascia:nadFascia, nfCl:nfCl, mexEsclusa:mexEsclusa, incroci:incroci };
   disegna();
 })();
 </script>
